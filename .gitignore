@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.env
+
+# your local data - never publish these
+model/*
+llama-cpp/*
+memory/*
+!model/README.txt
+!llama-cpp/README.txt
+!memory/README.txt

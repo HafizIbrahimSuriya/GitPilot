@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="140" viewBox="0 0 1000 140" role="img" aria-label="Keys stay private">
+  <defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#ededed" stroke-width="1"/></pattern></defs>
+  <rect x="1" y="1" width="998" height="138" rx="14" fill="#ffffff" stroke="#d6d6d6" stroke-width="2"/>
+  <rect x="1" y="1" width="998" height="138" rx="14" fill="url(#g)"/>
+  <rect x="1" y="1" width="998" height="138" rx="14" fill="none" stroke="#d6d6d6" stroke-width="2"/>
+  <rect x="1" y="26" width="6" height="88" rx="3" fill="#000000"/>
+  <text x="46" y="42" font-family="Inter,-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="3" fill="#6b6b6b">03  /  GITPILOT</text>
+  <text x="44" y="86" font-family="Inter,-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="40" font-weight="800" letter-spacing="-1" fill="#000000">Keys stay private</text>
+  <text x="46" y="116" font-family="Inter,-apple-system,'Segoe UI','Helvetica Neue',Arial,sans-serif" font-size="19" fill="#6b6b6b">Encrypted on disk, hashed for verification</text>
+  <g transform="translate(880 24)"><rect x="14" y="38" width="64" height="48" rx="9" fill="none" stroke="#000000" stroke-width="5"/><path d="M28 38 V26 a18 18 0 0 1 36 0 V38" fill="none" stroke="#000000" stroke-width="5"/><circle cx="46" cy="60" r="6" fill="#000000"/></g>
+</svg>

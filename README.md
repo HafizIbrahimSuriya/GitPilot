@@ -190,6 +190,8 @@ sees no readable key. **What it does not protect:** someone who can read your wh
 | `/model [name or number]` | pick another model from your API's list |
 | `/test` | test the AI connection |
 | `/chats` `/load <n>` `/new` | saved chats / resume one / start fresh |
+| `/chats delete <n or all>` | delete one saved chat, or all of them |
+| `/personality [set <text> / clear / edit]` | show or change the AI's personality from the app |
 | `/login` `/doctor` | GitHub login / check everything |
 | `/clear` `/exit` | clear the screen / quit |
 

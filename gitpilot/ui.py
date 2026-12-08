@@ -42,9 +42,9 @@ _FONT = {
     "O": [" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "],
 }
 
-# one colour per row, top to bottom (GIT = dark blue, PILOT = one flat grey)
+# one colour per row, top to bottom (GIT = dark blue, PILOT = full white)
 _GIT_COLORS = ["#2563c9", "#205bbb", "#1b53ad", "#174b9f", "#124391", "#0e3b83"]
-_PILOT_COLORS = ["#9a9a9a"] * 6
+_PILOT_COLORS = ["#ffffff"] * 6
 
 
 def _logo_lines() -> list:
@@ -90,7 +90,7 @@ def dim(msg): console.print(Text(f" {msg}", style="dim"))
 
 def assistant(text: str) -> None:
     console.print()
-    console.print(Text(" Pilot", style=f"bold {GREY}"))
+    console.print(Text(" Pilot", style=f"bold {WHITE}"))
     console.print(Markdown(text), width=min(console.width, 100))
     console.print()
 
@@ -116,17 +116,20 @@ def thinking(msg: str = ""):
     yield None
 
 
-def confirm(msg: str, default: bool = False) -> bool:
-    return Confirm.ask(f"[blue] »[/] {escape(msg)}", default=default, console=console)
+def confirm(msg: str, default: bool = False, hint: bool = True) -> bool:
+    """hint=False hides the "(n)" default marker next to the options."""
+    return Confirm.ask(f"[blue] »[/] {escape(msg)}", default=default, show_default=hint, console=console)
 
 
-def ask(msg: str, default: str = "", password: bool = False) -> str:
-    return Prompt.ask(f"[blue] »[/] {escape(msg)}", default=default, show_default=bool(default),
+def ask(msg: str, default: str = "", password: bool = False, hint: bool = True) -> str:
+    return Prompt.ask(f"[blue] »[/] {escape(msg)}", default=default, show_default=bool(default) and hint,
                       password=password, console=console)
 
 
-def choose(msg: str, options: list, default: str = "") -> str:
-    return Prompt.ask(f"[blue] »[/] {escape(msg)}", choices=options, default=default or options[0], console=console)
+def choose(msg: str, options: list, default: str = "", hint: bool = True) -> str:
+    """hint=False hides the "(private)" default marker next to the options (Enter still picks the default)."""
+    return Prompt.ask(f"[blue] »[/] {escape(msg)}", choices=options, default=default or options[0],
+                      show_default=hint, console=console)
 
 
 def menu(items: list, current: int = 0) -> None:

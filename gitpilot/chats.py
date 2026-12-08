@@ -92,3 +92,32 @@ def load(ref: str):
     d = json.loads((config.CHATS_DIR / f"{cid}.json").read_text("utf-8"))
     known = ("id", "title", "created", "messages")        # old chat files may carry fields that no longer exist
     return Chat(**{k: v for k, v in d.items() if k in known})
+
+
+def delete(ref: str) -> str:
+    """Delete one saved chat (list index, 1 = newest, or id prefix). Returns the deleted chat's title, '' if not found."""
+    rows = list_chats()
+    cid = None
+    if ref.isdigit() and 1 <= int(ref) <= len(rows):
+        cid = rows[int(ref) - 1][0]
+        title = rows[int(ref) - 1][1]
+    else:
+        hit = next((r for r in rows if ref and r[0].startswith(ref)), None)
+        cid, title = (hit[0], hit[1]) if hit else (None, "")
+    if not cid:
+        return ""
+    for ext in (".json", ".md"):
+        try:
+            (config.CHATS_DIR / f"{cid}{ext}").unlink()
+        except OSError:
+            pass
+    return title or cid
+
+
+def delete_all() -> int:
+    """Delete every saved chat. Returns how many were removed."""
+    n = 0
+    for r in list_chats():
+        if delete(r[0]):
+            n += 1
+    return n

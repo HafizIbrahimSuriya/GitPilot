@@ -16,7 +16,7 @@ from .agent import Agent
 from .llm import LLM, LLMError, list_models, ollama_models, probe
 
 SLASH = ["/help", "/setup", "/providers", "/use", "/model", "/models", "/test", "/new", "/chats", "/load", "/publish", "/repos",
-         "/stats", "/issues", "/repo", "/commitformat", "/login", "/doctor", "/clear", "/exit"]
+         "/stats", "/issues", "/repo", "/commitformat", "/personality", "/login", "/doctor", "/clear", "/exit"]
 
 HELP = [
     ("/repo", "menu: upload, commit format, tag, delete, commits ... (works without AI)"),
@@ -32,6 +32,8 @@ HELP = [
     ("/use <name>", "switch to a saved provider and connect"),
     ("/test", "test the AI connection"),
     ("/chats  /load <n>", "saved chats / resume one"),
+    ("/chats delete <n|all>", "delete one saved chat or all of them"),
+    ("/personality", "show, set <text>, clear or edit the AI personality"),
     ("/new  /clear", "new chat / clear screen"),
     ("/login  /doctor", "GitHub login / check everything"),
     ("/exit", "quit"),
@@ -431,16 +433,32 @@ def folders_cmd() -> None:
 
 
 def personality_cmd(arg: str = "") -> None:
-    if arg.strip() == "edit":
+    """/personality  -> show | set [text] -> write it from the app | clear -> remove it | edit -> open personality.md"""
+    word, _, rest = arg.strip().partition(" ")
+    word, rest = word.lower(), rest.strip()
+    if word == "edit":
         _open_path(config.PERSONALITY_FILE)
         ui.info(f"Opened {config.PERSONALITY_FILE} - save it and it applies on your next message.")
         return
+    if word == "clear":
+        config.PERSONALITY_FILE.write_text(config.PERSONALITY_TEMPLATE, "utf-8")
+        ui.ok("Personality removed.")
+        return
+    if word == "set":
+        text = rest or ui.ask("Describe the personality in your own words").strip()
+        if not text:
+            ui.warn("Nothing typed - the personality was not changed.")
+            return
+        config.ensure_dirs()
+        config.PERSONALITY_FILE.write_text(config.PERSONALITY_TEMPLATE + text + "\n", "utf-8")
+        ui.ok("Personality saved. It applies on your next message.")
+        return
     text = config.personality_text()
     if text:
-        ui.kv("Personality (personality.md)", [("Active", text[:600] + ("…" if len(text) > 600 else ""))])
+        ui.kv("Personality", [("Active", text[:600] + ("…" if len(text) > 600 else ""))])
     else:
-        ui.info("No personality set yet. Write one in personality.md (use /personality edit).")
-    ui.dim(f"File: {config.PERSONALITY_FILE}")
+        ui.info("No personality set yet.")
+    ui.dim("/personality set <text>   /personality clear   /personality edit")
 
 
 def doctor(cfg: dict) -> None:
@@ -487,25 +505,28 @@ def doctor(cfg: dict) -> None:
     ui.table("GitPilot doctor", ["Check", "Result", "Status"], rows)
 
 
-def ask_repo_settings(cfg: dict) -> dict:
+def ask_repo_settings(cfg: dict, plain: bool = False, current: dict = None) -> dict:
     """Everything about a NEW repo, asked one by one (no AI needed): description, visibility, tags (GitHub topics),
-    license, .gitignore, README."""
+    license, .gitignore, README. plain=True (used by /repo) shows the questions without hint text next to them.
+    current = the existing repo's info: the visibility question then starts at its current value."""
+    h = not plain
+    cur_vis = ("private" if current.get("private") else "public") if current else ""
     ui.section("Repository")
-    desc = ui.ask("Description (Enter to skip)").strip()
-    vis = ui.choose("Visibility", ["private", "public"], cfg.get("default_visibility", "private"))
-    topics = ui.ask("Tags, separated by commas (Enter to skip)").strip()
-    lic = ui.choose("License", ["none", "mit", "apache-2.0", "gpl-3.0", "bsd-3-clause", "mpl-2.0", "unlicense"], "none")
-    gi = ui.confirm("Create a .gitignore?", False)
-    rd = ui.confirm("Create a README?", False)
+    desc = ui.ask("Description" + (" (Enter to skip)" if h else ""), hint=h).strip()
+    vis = ui.choose("Visibility", ["private", "public"], cur_vis or cfg.get("default_visibility", "private"), hint=h)
+    topics = ui.ask("Topics, separated by commas" + (" (Enter to skip)" if h else ""), hint=h).strip()
+    lic = ui.choose("License", ["none", "mit", "apache-2.0", "gpl-3.0", "bsd-3-clause", "mpl-2.0", "unlicense"], "none", hint=h)
+    gi = ui.confirm("Create a .gitignore?", False, hint=h)
+    rd = ui.confirm("Create a README?", False, hint=h)
     return {"description": desc, "visibility": vis, "topics": pub.clean_topics(topics), "license": lic,
-            "gitignore": gi, "readme": rd}
+            "gitignore": gi, "readme": rd, "set_visibility": bool(cur_vis) and vis != cur_vis}
 
 
 def commit_placeholders_help() -> None:
     ui.dim("Placeholders: " + "  ".join(a for a, _b, _c in commit_mod.PLACEHOLDERS))
 
 
-def ask_commit_format(cfg: dict, llm, save: bool = True) -> tuple:
+def ask_commit_format(cfg: dict, llm, save: bool = True, plain: bool = False) -> tuple:
     """Ask how commits should be written. Returns (template, format, style).
     Without an AI the user is asked for a commit TYPE/format and may build their own message from placeholders."""
     have_ai = bool(llm is not None and getattr(llm, "available", False))
@@ -522,7 +543,7 @@ def ask_commit_format(cfg: dict, llm, save: bool = True) -> tuple:
     if saved_t:
         ui.dim(f"Saved format: {saved_t}" + (f"   (format = {saved_f})" if saved_f else "") )
     default = "2" if saved_t else ("4" if have_ai else "1")
-    pick = ui.choose("Choose", [r[0] for r in rows], default)
+    pick = ui.choose("Choose", [r[0] for r in rows], default, hint=not plain)
     template, fmt, style = "", "", ""
     if pick == "2":
         commit_placeholders_help()
@@ -532,16 +553,16 @@ def ask_commit_format(cfg: dict, llm, save: bool = True) -> tuple:
             ui.warn(f"Unknown placeholder(s): {', '.join(bad)} - they will be left as typed.")
         if "format" in {x.lower() for x in commit_mod.template_tokens(template)}:
             fmt = ui.ask("Commit type for %format%", saved_f).strip()
-        if save and ui.confirm("Remember this format for next time?", True):
+        if save and ui.confirm("Remember this format for next time?", True, hint=not plain):
             cfg["commit_template"], cfg["commit_format"] = template, fmt
             config.save(cfg)
     elif pick == "3":
-        style = ui.choose("Style", ["gitmoji", "simple", "lowercase"], "simple")
+        style = ui.choose("Style", ["gitmoji", "simple", "lowercase"], "simple", hint=not plain)
     elif pick == "4":
         style = ui.ask("Describe the style")
     elif pick == "5":
         style = commit_mod.MANUAL
-    if pick in ("1", "3", "4", "5") and saved_t and save and ui.confirm("Forget the saved custom format?", False):
+    if pick in ("1", "3", "4", "5") and saved_t and save and ui.confirm("Forget the saved custom format?", False, hint=not plain):
         cfg["commit_template"], cfg["commit_format"] = "", ""
         config.save(cfg)
     return template, fmt, style
@@ -578,7 +599,7 @@ def upload_wizard(cfg: dict, llm, st=None) -> None:
         ui.info(f"Uploading the single file {p.name} (the rest of {folder} is not touched).")
     else:
         folder = p
-    mine = [r["nameWithOwner"] for r in gh.list_repos(None, 100)] if ui.confirm("Add to one of your existing repos?", False) else []
+    mine = [r["nameWithOwner"] for r in gh.list_repos(None, 100)] if ui.confirm("Add to one of your existing repos?", False, hint=False) else []
     use_existing = False
     if mine:
         ui.menu(mine)
@@ -588,17 +609,25 @@ def upload_wizard(cfg: dict, llm, st=None) -> None:
         use_existing = True
     else:
         owner, name = "", ui.ask("New repo name", (p.stem if p.is_file() else folder.name))
-    rs = {} if use_existing else ask_repo_settings(cfg)
-    template, fmt, style = ask_commit_format(cfg, llm)
+    cur = None
+    if use_existing:
+        try:
+            cur = gh.repo_info(f"{owner}/{name}")
+        except Exception:
+            cur = None
+    rs = ask_repo_settings(cfg, plain=True, current=cur)
+    template, fmt, style = ask_commit_format(cfg, llm, plain=True)
     manual = style == commit_mod.MANUAL
     mode = "files" if (manual or (template and commit_mod.uses_per_file(template))) else ui.choose(
-        "Commits", ["files", "folders", "single"], "files")
+        "Commits", ["files", "folders", "single"], "files", hint=False)
+    tag = ui.ask("Release tag", hint=False).strip()
     opts = pub.PublishOptions(path=str(folder), name=name, description=rs.get("description", ""), visibility=rs.get("visibility", "private"),
                               owner=owner, license=rs.get("license", "none"), gitignore=rs.get("gitignore", False),
                               readme=rs.get("readme", False), topics=rs.get("topics"),
                               style=style, mode=mode, use_existing=use_existing, template=template, fmt=fmt,
-                              read_content=bool(cfg.get("commit_read_content", True)), only=only)
-    if not manual and ui.confirm("Preview the commits first?", True):
+                              read_content=bool(cfg.get("commit_read_content", True)), only=only, tag=tag,
+                              set_visibility=rs.get("set_visibility", False))
+    if not manual and ui.confirm("Preview the commits first?", True, hint=False):
         _preview_commits(opts, llm)
     run_publish(opts, llm, assume_yes=False)
 
@@ -616,7 +645,7 @@ def _pick_repo(prompt: str = "Repo (name or owner/name)") -> str:
 def repo_menu(cfg: dict, llm, st=None) -> None:
     """/repo - everything you can do with a repo, step by step. Works without any AI."""
     ui.section("Repo menu")
-    actions = [("1", "Upload a folder or file (with your own commit format)"),
+    actions = [("1", "Upload a folder or file"),
                ("2", "Set my commit format"),
                ("3", "Add a release tag"),
                ("4", "Show commits of a repo"),
@@ -762,9 +791,34 @@ def handle_slash(line: str, st: State) -> bool:
     elif cmd == "/clear":
         ui.console.clear()
         ui.banner(__version__, st.llm.label)
+    elif cmd == "/personality":
+        personality_cmd(arg)
+    elif cmd == "/chats" and arg.lower().startswith(("delete", "del", "rm")):
+        _, _, ref = arg.partition(" ")
+        ref = ref.strip()
+        if not ref:
+            ui.warn("Usage: /chats delete <number or id>   or   /chats delete all")
+        elif ref.lower() == "all":
+            if ui.confirm(f"Delete ALL {len(chats.list_chats())} saved chats? This cannot be undone.", False, hint=False):
+                n = chats.delete_all()
+                st.swap(chats.new())
+                ui.ok(f"Deleted {n} chat(s). Started a new chat.")
+        else:
+            rows = chats.list_chats()
+            hit = rows[int(ref) - 1] if ref.isdigit() and 0 < int(ref) <= len(rows) else next((r for r in rows if r[0].startswith(ref)), None)
+            if not hit:
+                ui.warn("No such chat. See /chats for the numbers.")
+            elif ui.confirm(f"Delete chat \"{hit[1][:50]}\"?", False, hint=False):
+                chats.delete(hit[0])
+                if hit[0] == st.chat.id:
+                    st.swap(chats.new())
+                    ui.ok("Deleted. Started a new chat.")
+                else:
+                    ui.ok("Deleted.")
     elif cmd == "/chats":
         rows = chats.list_chats()[:20]
         ui.table("Saved chats (newest first)", ["#", "Title", "Messages", "ID"], [(i + 1, r[1], r[2], r[0]) for i, r in enumerate(rows)])
+        ui.dim("Delete: /chats delete <number>   or   /chats delete all")
     elif cmd == "/load":
         c = chats.load(arg) if arg else None
         if c:

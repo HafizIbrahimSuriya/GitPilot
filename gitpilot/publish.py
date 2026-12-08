@@ -59,6 +59,7 @@ class PublishOptions:
     only: list = None              # publish just these files (relative paths) instead of everything
     manual: bool = False           # the user types the commit message of every file (file name shown, one by one)
     topics: list = None            # GitHub topics (the repo's tags), not release tags
+    set_visibility: bool = False   # existing repo: switch it to `visibility` after the push
 
 
 def is_sensitive(rel: str) -> bool:
@@ -399,6 +400,12 @@ def publish(o: PublishOptions, llm=None, assume_yes: bool = False) -> dict:
             break
     if last:
         raise PublishError(f"Push failed: {last}\nRemote: {url}\nYour commits are safe locally in {path}.")
+    if remote_exists and (o.description.strip() or o.set_visibility):
+        try:
+            gh.edit_repo(full, description=o.description.strip() or None, visibility=o.visibility if o.set_visibility else None)
+            ui.ok("Repo settings updated" + (f" (now {o.visibility})" if o.set_visibility else ""))
+        except Exception as e:
+            ui.warn(f"Published, but the description/visibility change failed: {str(e)[:120]}")
     if o.topics:
         try:
             gh.edit_repo(full, add_topics=o.topics)
